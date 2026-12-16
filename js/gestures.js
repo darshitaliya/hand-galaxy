@@ -10,7 +10,7 @@ export async function createHandTracker() {
   const options = (delegate) => ({
     baseOptions: { modelAssetPath: MODEL_URL, delegate },
     runningMode: 'VIDEO',
-    numHands: 1,
+    numHands: 2, // two hands = zoom
     minHandDetectionConfidence: 0.6,
     minHandPresenceConfidence: 0.6,
     minTrackingConfidence: 0.5,
@@ -67,6 +67,32 @@ export class Stabilizer {
       return value;
     }
     return null;
+  }
+}
+
+/**
+ * Spots a quick sideways flick of the hand. Feed it the mirrored palm x (0 = your left, 1 = your right).
+ * Returns -1 for a flick to the left, +1 for a flick to the right, 0 otherwise.
+ * Slow movement (used for orbiting) never counts: the hand must cross 20% of the frame within about a third of a second.
+ */
+export class SwipeDetector {
+  constructor({ window = 0.35, distance = 0.2, cooldown = 0.7 } = {}) {
+    Object.assign(this, { window, distance, cooldown });
+    this.history = [];
+    this.blockedUntil = 0;
+  }
+  push(t, x) {
+    this.history.push({ t, x });
+    while (this.history.length && t - this.history[0].t > this.window) this.history.shift();
+    if (t < this.blockedUntil || this.history.length < 2) return 0;
+    const dx = x - this.history[0].x;
+    if (Math.abs(dx) < this.distance) return 0;
+    this.blockedUntil = t + this.cooldown;
+    this.history = [];
+    return Math.sign(dx);
+  }
+  reset() {
+    this.history = [];
   }
 }
 

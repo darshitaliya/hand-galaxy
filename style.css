@@ -90,6 +90,8 @@ button.ghost { background: transparent; color: var(--ink); border-color: var(--l
 #legend li span { font-size: 11px; color: var(--muted); }
 #legend li em { font-style: normal; font-size: 12px; font-weight: 600; }
 #legend li.active { background: rgba(143, 180, 255, 0.2); }
+#legend li.tip { border-left: 1px solid var(--line); border-radius: 0 12px 12px 0; }
+#legend li.tip em { color: var(--accent); }
 
 #status {
   position: absolute; left: 28px; bottom: 28px; margin: 0;

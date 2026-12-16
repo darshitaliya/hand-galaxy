@@ -185,14 +185,55 @@ const SHADERS = {
     if (Math.abs(y) > 0.94) return [240, 235, 230];
     return palette([[110, 45, 22], [180, 85, 40], [215, 135, 85]], fbm(x * 4, y * 4, z * 4, 11));
   },
-  jupiter: banded([[140, 95, 65], [215, 180, 140], [240, 228, 205], [190, 130, 85], [230, 205, 170]], 16, 3, 12),
+  jupiter: (() => {
+    const bands = banded([[140, 95, 65], [215, 180, 140], [240, 228, 205], [190, 130, 85], [230, 205, 170]], 16, 3, 12);
+    return (x, y, z) => {
+      const base = bands(x, y, z);
+      // The Great Red Spot: an oval storm in the southern half.
+      let dLon = Math.atan2(z, x) - 1.0;
+      dLon = Math.atan2(Math.sin(dLon), Math.cos(dLon));
+      const e = ((Math.asin(y) + 0.38) / 0.075) ** 2 + (dLon / 0.17) ** 2;
+      if (e > 1) return base;
+      const swirl = fbm(x * 20, y * 20, z * 20, 30, 3);
+      const spot = palette([[150, 55, 35], [205, 105, 70], [225, 150, 110]], e * 0.7 + swirl * 0.4);
+      const k = Math.min(1, (1 - e) * 4);
+      return [mix(base[0], spot[0], k), mix(base[1], spot[1], k), mix(base[2], spot[2], k)];
+    };
+  })(),
   saturn: banded([[175, 145, 100], [225, 200, 150], [240, 225, 185], [200, 170, 120]], 12, 1.6, 13),
   uranus: banded([[140, 205, 215], [175, 228, 235], [160, 215, 225]], 6, 0.8, 14),
   neptune: banded([[30, 55, 160], [60, 110, 220], [45, 80, 190], [90, 140, 235]], 8, 1.4, 15),
+  pluto: (x, y, z) => {
+    // Tombaugh Regio, the pale "heart", is a bright patch facing one way.
+    const heart = (x * 0.8 + y * 0.1 + z * 0.55) > 0.62 + (fbm(x * 3, y * 3, z * 3, 50) - 0.5) * 0.4;
+    if (heart) return palette([[225, 215, 200], [245, 240, 230]], fbm(x * 9, y * 9, z * 9, 51));
+    return palette([[70, 45, 35], [150, 110, 80], [205, 175, 140]], fbm(x * 4, y * 4, z * 4, 52));
+  },
+  lava: (x, y, z) => {
+    const n = fbm(x * 4, y * 4, z * 4, 60, 6);
+    const crack = Math.max(0, 1 - Math.abs(n - 0.5) * 14);
+    const crust = palette([[25, 20, 20], [60, 45, 40]], fbm(x * 10, y * 10, z * 10, 61));
+    return palette([crust, [200, 70, 20], [255, 190, 80]], crack);
+  },
+  lavaglow: (x, y, z) => {
+    const n = fbm(x * 4, y * 4, z * 4, 60, 6);
+    const crack = Math.max(0, 1 - Math.abs(n - 0.5) * 14);
+    return palette([[0, 0, 0], [180, 50, 10], [255, 170, 60]], crack);
+  },
+  ocean: (x, y, z) => {
+    const n = fbm(x * 3, y * 3, z * 3, 70, 6);
+    if (n > 0.66) return palette([[200, 190, 140], [90, 140, 80]], (n - 0.66) * 6);
+    return palette([[5, 25, 80], [20, 80, 150], [60, 150, 200]], fbm(x * 6, y * 2, z * 6, 71));
+  },
+  bluestar: (x, y, z) => {
+    const t = 0.65 * fbm(x * 4, y * 4, z * 4, 80) + 0.35 * fbm(x * 14, y * 14, z * 14, 81, 3);
+    return palette([[90, 130, 255], [160, 195, 255], [235, 245, 255]], t * 1.6 - 0.3);
+  },
+  dune: (x, y, z) => palette([[150, 100, 55], [205, 160, 100], [235, 205, 150]], fbm(x * 3, y * 7, z * 3, 90)),
 };
 
 const texCache = {};
-const tex = (name, w = 512, h = 256) => (texCache[name] ??= sphereTexture(w, h, SHADERS[name]));
+const tex = (name, w = 512, h = 256) => (texCache[`${name}@${w}`] ??= sphereTexture(w, h, SHADERS[name]));
 
 function planet(radius, texName, segments = 48, size) {
   const t = size ? tex(texName, size[0], size[1]) : tex(texName);
@@ -404,106 +445,296 @@ function solarSystem() {
 }
 
 /* ------------------------------------------------------------------ */
-/* 2 ✌️  Earth and Moon                                                */
+/* 2 ✌️  Planet explorer: swipe through 13 worlds                      */
 /* ------------------------------------------------------------------ */
 
-function earthAndMoon() {
+function particleRings(inner, outer, count, tint, gap) {
+  const pos = new Float32Array(count * 3), col = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    let r;
+    do { r = rand(inner, outer); } while (gap && r > gap[0] && r < gap[1]);
+    const a = Math.random() * TAU;
+    pos.set([Math.cos(a) * r, gauss() * 0.05, Math.sin(a) * r], i * 3);
+    const band = 0.55 + 0.45 * Math.sin(r * 2.6) * Math.sin(r * 0.9);
+    const b = band * rand(0.6, 1) * (r < inner + (outer - inner) * 0.15 ? 0.45 : 1);
+    col.set([tint[0] * b, tint[1] * b, tint[2] * b], i * 3);
+  }
+  return makePoints(pos, col, 0.2, { opacity: 0.85 });
+}
+
+function moonOrbit(radius, texName, distance, speed) {
+  const pivot = new THREE.Object3D();
+  const moon = planet(radius, texName, 48);
+  moon.position.x = distance;
+  pivot.add(moon);
+  pivot.rotation.y = Math.random() * TAU;
+  return { pivot, update: (dt) => { pivot.rotation.y += dt * speed; moon.rotation.y += dt * speed; } };
+}
+
+const HI = [1024, 512];
+
+/** A spinning planet, tilted, with optional atmosphere glow. */
+function simpleWorld(texName, { tilt = 0.2, spin = 0.12, glowColor, glowPower = 3, size = [512, 256], radius = 10, emissive } = {}) {
+  const obj = new THREE.Object3D();
+  obj.rotation.z = tilt;
+  const body = planet(radius, texName, 96, size);
+  if (emissive) {
+    body.material.emissiveMap = tex(emissive, size[0], size[1]);
+    body.material.emissive = new THREE.Color(0xffffff);
+    body.material.emissiveIntensity = 1.4;
+  }
+  obj.add(body);
+  if (glowColor) obj.add(atmosphere(radius * 1.06, glowColor, glowPower));
+  return { obj, body, update: (dt) => { body.rotation.y += dt * spin; } };
+}
+
+const WORLDS = [
+  {
+    title: 'The Sun', subtitle: 'The star at the centre of it all.', bloom: 1.0,
+    facts: ['About 1.3 million Earths would fit inside it.', 'Its core is about 15 million °C.', 'Its light takes 8 minutes 20 seconds to reach us.'],
+    build() {
+      const obj = new THREE.Object3D();
+      const mat = new THREE.MeshBasicMaterial({ map: tex('sun', ...HI) });
+      mat.color.setScalar(1.4);
+      const body = new THREE.Mesh(new THREE.SphereGeometry(10, 96, 96), mat);
+      obj.add(body, glow(0xffa040, 52, 0.9));
+      return { obj, update: (dt) => { body.rotation.y += dt * 0.04; } };
+    },
+  },
+  {
+    title: 'Mercury', subtitle: 'The smallest planet, closest to the Sun.',
+    facts: ['A year on Mercury is only 88 Earth days.', 'Days reach 430 °C and nights fall to −180 °C.', 'It has no moons and almost no atmosphere.'],
+    build: () => simpleWorld('mercury', { tilt: 0.01, spin: 0.05 }),
+  },
+  {
+    title: 'Venus', subtitle: 'The hottest planet, wrapped in thick clouds.',
+    facts: ['Its surface is about 465 °C: hot enough to melt lead.', 'It spins backwards compared with most planets.', 'A day on Venus is longer than its year.'],
+    build: () => simpleWorld('venus', { tilt: 0.05, spin: -0.04, glowColor: 0xffd28a, glowPower: 2 }),
+  },
+  {
+    title: 'Earth', subtitle: 'The pale blue dot.',
+    facts: ['About 71% of Earth’s surface is ocean.', 'The Moon is drifting away by about 3.8 cm a year.', 'Earth’s 23.4° tilt gives us seasons.'],
+    build() {
+      const w = simpleWorld('earth', { tilt: 0.41, size: HI, glowColor: 0x4da6ff, glowPower: 2.5 });
+      const clouds = new THREE.Mesh(
+        new THREE.SphereGeometry(10.15, 96, 96),
+        new THREE.MeshStandardMaterial({ map: tex('clouds', ...HI), transparent: true, depthWrite: false }),
+      );
+      w.obj.add(clouds);
+      const moon = moonOrbit(2.7, 'moon', 32, 0.12);
+      const obj = new THREE.Object3D();
+      obj.add(w.obj, moon.pivot);
+      return { obj, update: (dt) => { w.update(dt); clouds.rotation.y += dt * 0.15; moon.update(dt); } };
+    },
+  },
+  {
+    title: 'The Moon', subtitle: 'Earth’s only natural satellite.',
+    facts: ['We always see the same side of it.', '12 people have walked on its surface.', 'The dark patches are old seas of cooled lava.'],
+    build: () => simpleWorld('moon', { tilt: 0.03, spin: 0.05 }),
+  },
+  {
+    title: 'Mars', subtitle: 'The red planet.',
+    facts: ['It is red because its dust is full of rust (iron oxide).', 'Olympus Mons is nearly 3 times taller than Everest.', 'It has two tiny moons, Phobos and Deimos.'],
+    build() {
+      const w = simpleWorld('mars', { tilt: 0.44, glowColor: 0xff9966, glowPower: 4 });
+      const phobos = moonOrbit(0.8, 'mercury', 16, 0.5);
+      const deimos = moonOrbit(0.6, 'moon', 24, 0.25);
+      const obj = new THREE.Object3D();
+      obj.add(w.obj, phobos.pivot, deimos.pivot);
+      return { obj, update: (dt) => { w.update(dt); phobos.update(dt); deimos.update(dt); } };
+    },
+  },
+  {
+    title: 'Jupiter', subtitle: 'The king of the planets.',
+    facts: ['More than 1,300 Earths would fit inside it.', 'The Great Red Spot is a storm bigger than Earth.', 'It has at least 95 moons.'],
+    build() {
+      const w = simpleWorld('jupiter', { tilt: 0.05, spin: 0.2, size: HI, glowColor: 0xffe0b0, glowPower: 4 });
+      const io = moonOrbit(0.9, 'venus', 18, 0.35);
+      const europa = moonOrbit(0.8, 'moon', 24, 0.22);
+      const obj = new THREE.Object3D();
+      obj.add(w.obj, io.pivot, europa.pivot);
+      return { obj, update: (dt) => { w.update(dt); io.update(dt); europa.update(dt); } };
+    },
+  },
+  {
+    title: 'Saturn', subtitle: 'The ringed giant.',
+    facts: ['Its rings are billions of chunks of ice, some as small as dust.', 'It is less dense than water: it would float in a giant bathtub.', 'A day on Saturn lasts only about 10.7 hours.'],
+    build() {
+      const w = simpleWorld('saturn', { tilt: 0, spin: 0.15, size: HI });
+      const rings = particleRings(13, 26, 45000, [0.9, 0.78, 0.58], [20.3, 21.2]);
+      w.obj.add(rings);
+      w.obj.rotation.set(0.15, 0, 0.47);
+      const titan = moonOrbit(0.9, 'venus', 36, 0.15);
+      w.obj.add(titan.pivot);
+      return { obj: w.obj, update: (dt) => { w.update(dt); rings.rotation.y += dt * 0.04; titan.update(dt); } };
+    },
+  },
+  {
+    title: 'Uranus', subtitle: 'The planet that rolls on its side.',
+    facts: ['It is tilted 98°, probably after a giant collision.', 'Each pole gets 42 years of sunlight, then 42 years of night.', 'It was the first planet found with a telescope (1781).'],
+    build() {
+      const w = simpleWorld('uranus', { tilt: 1.71, spin: 0.1, glowColor: 0x4f9fb0, glowPower: 3.5 });
+      const rings = particleRings(14, 17, 9000, [0.45, 0.55, 0.6]);
+      w.obj.add(rings);
+      return { obj: w.obj, update: (dt) => { w.update(dt); rings.rotation.y += dt * 0.03; } };
+    },
+  },
+  {
+    title: 'Neptune', subtitle: 'The windiest world.',
+    facts: ['Its winds reach 2,000 km/h, the fastest in the solar system.', 'One year on Neptune lasts 165 Earth years.', 'It was found with maths before anyone saw it.'],
+    build: () => simpleWorld('neptune', { tilt: 0.49, spin: 0.14, glowColor: 0x4f7dff, glowPower: 2.5 }),
+  },
+  {
+    title: 'Pluto', subtitle: 'The dwarf planet with a heart.',
+    facts: ['It is smaller than our Moon.', 'Its pale “heart” is a huge plain of nitrogen ice.', 'Sunlight takes about 5.5 hours to reach it.'],
+    build() {
+      const w = simpleWorld('pluto', { tilt: 2.1, spin: -0.05, radius: 8 });
+      const charon = moonOrbit(4, 'moon', 26, 0.1);
+      const obj = new THREE.Object3D();
+      obj.add(w.obj, charon.pivot);
+      return { obj, update: (dt) => { w.update(dt); charon.update(dt); } };
+    },
+  },
+  {
+    title: '55 Cancri e', subtitle: 'Exoplanet: a lava world 41 light-years away.', bloom: 0.9,
+    facts: ['It orbits its star in just 18 hours.', 'Its day side may be covered in an ocean of lava.', 'It is about twice the size of Earth.'],
+    build: () => simpleWorld('lava', { tilt: 0.1, spin: 0.08, emissive: 'lavaglow', glowColor: 0xff5a1f, glowPower: 3 }),
+  },
+  {
+    title: 'Kepler-22b', subtitle: 'Exoplanet: a possible ocean world.',
+    facts: ['It sits in its star’s “habitable zone”, where water could be liquid.', 'It is about 2.4 times the size of Earth.', 'It is about 640 light-years away.'],
+    build() {
+      const w = simpleWorld('ocean', { tilt: 0.3, glowColor: 0x6fd6ff, glowPower: 2.2 });
+      const clouds = new THREE.Mesh(
+        new THREE.SphereGeometry(10.15, 96, 96),
+        new THREE.MeshStandardMaterial({ map: tex('clouds', ...HI), transparent: true, depthWrite: false, opacity: 0.8 }),
+      );
+      w.obj.add(clouds);
+      return { obj: w.obj, update: (dt) => { w.update(dt); clouds.rotation.y -= dt * 0.05; } };
+    },
+  },
+];
+
+function planetExplorer() {
   const group = new THREE.Group();
   const sunLight = new THREE.DirectionalLight(0xffffff, 2.6);
   sunLight.position.set(60, 20, 40);
   group.add(sunLight);
+  const stage = new THREE.Group();
+  group.add(stage);
 
-  const tilt = new THREE.Object3D();
-  tilt.rotation.z = 0.41; // 23.4 degrees
-  group.add(tilt);
+  const built = [];
+  const get = (i) => (built[i] ??= WORLDS[i].build());
+  let index = 3; // start at Earth
+  let shown = null, leaving = null, t = 1;
 
-  const earth = planet(10, 'earth', 96, [1024, 512]);
-  const clouds = new THREE.Mesh(
-    new THREE.SphereGeometry(10.15, 96, 96),
-    new THREE.MeshStandardMaterial({ map: tex('clouds', 1024, 512), transparent: true, depthWrite: false }),
-  );
-  tilt.add(earth, clouds, atmosphere(10.7, 0x4da6ff, 2.5));
-
-  const moonPivot = new THREE.Object3D();
-  moonPivot.rotation.x = 0.09;
-  const moon = planet(2.7, 'moon', 64);
-  moon.position.x = 32;
-  moonPivot.add(moon);
-  group.add(moonPivot);
-
-  return {
+  const api = {
     group,
-    title: 'Earth & Moon',
-    subtitle: 'The pale blue dot.',
-    facts: [
-      'About 71% of Earth’s surface is ocean.',
-      'The Moon is drifting away from Earth by about 3.8 cm a year.',
-      'Earth’s 23.4° tilt is what gives us seasons.',
-    ],
     camDist: 42,
     bloom: 0.55,
+    canSwipe: true,
+    next(dir) {
+      index = (index + dir + WORLDS.length) % WORLDS.length;
+      show();
+    },
+    /** Builds the textures of worlds not yet seen, one per call, so swiping never stalls. */
+    warmUp() {
+      for (let k = 0; k < WORLDS.length; k++) if (!built[k]) { get(k); return true; }
+      return false;
+    },
     update(dt) {
-      earth.rotation.y += dt * 0.12;
-      clouds.rotation.y += dt * 0.15;
-      moonPivot.rotation.y += dt * 0.12;
-      moon.rotation.y += dt * 0.12;
+      t = Math.min(1, t + dt / 0.8);
+      const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      shown.obj.scale.setScalar(Math.max(0.001, e));
+      shown.obj.rotation.y = (1 - e) * 1.5;
+      shown.update(dt);
+      if (leaving) {
+        leaving.obj.scale.setScalar(Math.max(0.001, 1 - e));
+        leaving.update(dt);
+        if (t >= 1) { stage.remove(leaving.obj); leaving = null; }
+      }
     },
   };
+
+  function show() {
+    if (leaving) stage.remove(leaving.obj);
+    leaving = shown;
+    shown = get(index);
+    if (shown === leaving) leaving = null;
+    stage.add(shown.obj);
+    t = leaving ? 0 : 1;
+    const w = WORLDS[index];
+    api.title = w.title;
+    api.subtitle = w.subtitle;
+    api.facts = w.facts;
+    api.bloom = w.bloom ?? 0.55;
+    api.eyebrow = `✌️ Planets · swipe ◀ ▶ · ${index + 1} / ${WORLDS.length}`;
+  }
+  show();
+  return api;
 }
 
 /* ------------------------------------------------------------------ */
-/* 3  Saturn                                                           */
+/* 3  Binary star system                                               */
 /* ------------------------------------------------------------------ */
 
-function saturn() {
+function binaryStars() {
   const group = new THREE.Group();
-  const sunLight = new THREE.DirectionalLight(0xfff4e0, 2.8);
-  sunLight.position.set(-50, 25, 40);
-  group.add(sunLight);
 
-  const tilt = new THREE.Object3D();
-  tilt.rotation.z = 0.47;
-  tilt.rotation.x = 0.15;
-  group.add(tilt);
+  const star = (texName, radius, tint, glowColor, glowSize, lightColor) => {
+    const obj = new THREE.Object3D();
+    const mat = new THREE.MeshBasicMaterial({ map: tex(texName) });
+    mat.color.setScalar(tint);
+    obj.add(new THREE.Mesh(new THREE.SphereGeometry(radius, 64, 64), mat), glow(glowColor, glowSize, 0.9));
+    obj.add(new THREE.PointLight(lightColor, 1.6, 0, 0));
+    return obj;
+  };
+  const starA = star('sun', 4, 1.4, 0xff9a40, 26, 0xffc890);
+  const starB = star('bluestar', 2.8, 1.5, 0x80a8ff, 20, 0xb0c8ff);
+  group.add(starA, starB);
 
-  const body = planet(9, 'saturn', 96, [1024, 512]);
-  tilt.add(body);
+  const orbitLine = (d) => {
+    const pts = [];
+    for (let i = 0; i <= 160; i++) pts.push(new THREE.Vector3(Math.cos(i / 160 * TAU) * d, 0, Math.sin(i / 160 * TAU) * d));
+    return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({ color: 0x3a4a7a, transparent: true, opacity: 0.45 }));
+  };
 
-  const N = 45000;
-  const pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
-  for (let i = 0; i < N; i++) {
-    let r;
-    do { r = rand(12, 24); } while (r > 18.6 && r < 19.5); // the Cassini division
-    const a = Math.random() * TAU;
-    pos.set([Math.cos(a) * r, gauss() * 0.06, Math.sin(a) * r], i * 3);
-    const band = 0.55 + 0.45 * Math.sin(r * 2.6) * Math.sin(r * 0.9);
-    const b = band * rand(0.6, 1) * (r < 14 ? 0.45 : 1);
-    col.set([0.9 * b, 0.78 * b, 0.58 * b], i * 3);
-  }
-  const rings = makePoints(pos, col, 0.22, { opacity: 0.85 });
-  tilt.add(rings);
+  const planets = [
+    { tex: 'dune', r: 2.2, d: 32, speed: 0.16 },
+    { tex: 'neptune', r: 3, d: 46, speed: 0.08 },
+  ].map((p) => {
+    const pivot = new THREE.Object3D();
+    pivot.rotation.y = Math.random() * TAU;
+    const mesh = planet(p.r, p.tex, 48);
+    mesh.position.x = p.d;
+    pivot.add(mesh);
+    group.add(pivot, orbitLine(p.d));
+    return { ...p, pivot, mesh };
+  });
 
-  const titanPivot = new THREE.Object3D();
-  const titan = planet(0.9, 'venus', 32);
-  titan.position.x = 34;
-  titanPivot.add(titan);
-  tilt.add(titanPivot);
-
+  let angle = 0;
   return {
     group,
-    title: 'Saturn',
-    subtitle: 'The ringed giant.',
+    title: 'Binary Stars',
+    subtitle: 'A planet with two suns.',
     facts: [
-      'Its rings are billions of chunks of ice, some as small as dust.',
-      'Saturn is less dense than water: it would float in a big enough bathtub.',
-      'A day on Saturn lasts only about 10.7 hours.',
+      'About half of the Sun-like stars in our galaxy have a partner star.',
+      'Two stars circle a shared centre; the heavier one makes the smaller loop.',
+      'Kepler-16b really orbits two stars, so it sees two sunsets.',
     ],
-    camDist: 58,
-    bloom: 0.6,
+    camDist: 90,
+    bloom: 1.0,
     update(dt) {
-      body.rotation.y += dt * 0.15;
-      rings.rotation.y += dt * 0.04;
-      titanPivot.rotation.y += dt * 0.15;
+      angle += dt * 0.45;
+      starA.position.set(Math.cos(angle) * 6, 0, Math.sin(angle) * 6);
+      starB.position.set(-Math.cos(angle) * 10, 0, -Math.sin(angle) * 10);
+      starA.rotation.y += dt * 0.1;
+      starB.rotation.y += dt * 0.15;
+      for (const p of planets) {
+        p.pivot.rotation.y += dt * p.speed;
+        p.mesh.rotation.y += dt * 0.4;
+      }
     },
   };
 }
@@ -631,5 +862,5 @@ function spiralGalaxy() {
 
 /** Index = number of fingers held up. */
 export function buildScenes() {
-  return [blackHole(), solarSystem(), earthAndMoon(), saturn(), nebula(), spiralGalaxy()];
+  return [blackHole(), solarSystem(), planetExplorer(), binaryStars(), nebula(), spiralGalaxy()];
 }

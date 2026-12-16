@@ -11,13 +11,22 @@ fingers you hold up takes you to a different place in the universe, rendered in 
 |---|---|
 | ✊ Fist | Black hole: spinning accretion disk and jets |
 | ☝️ 1 finger | Solar system: Sun, 8 planets, asteroid belt |
-| ✌️ 2 fingers | Earth & Moon: clouds, atmosphere glow, axial tilt |
-| 3 fingers | Saturn: particle rings with the Cassini division |
+| ✌️ 2 fingers | Planet explorer: 13 worlds, **swipe** to go through them |
+| 3 fingers | Binary stars: two suns with planets orbiting both |
 | 4 fingers | Nebula: glowing gas clouds and newborn stars |
 | 🖐️ Open palm | Spiral galaxy: 80,000 stars in 4 arms |
 
-- **Move your hand** left, right, up or down to orbit the camera.
-- **Bring your hand closer** to the webcam to zoom in; move it away to zoom out.
+**Planet explorer worlds:** the Sun, Mercury, Venus, Earth, the Moon, Mars, Jupiter (with the Great Red Spot),
+Saturn, Uranus, Neptune, Pluto, and two real exoplanets: the lava world 55 Cancri e and the possible ocean world Kepler-22b.
+
+![The 13 worlds of the planet explorer](planets.png)
+
+| Other gestures | What it does |
+|---|---|
+| 👋 Quick swipe left / right (in the planet explorer) | Next / previous planet |
+| 🙌 Two hands: move apart / together | Zoom in / zoom out |
+| Move one hand slowly | Orbit the camera around the scene |
+
 - No webcam? Press **0–5**, drag to orbit, scroll to zoom.
 
 ## Run it
@@ -49,9 +58,13 @@ Webcam ─► MediaPipe Hand Landmarker ─► 21 hand points ─► finger coun
    hand tilted. The thumb is raised when its tip is far from the base of the little finger.
 3. **Stabilizing**: the count must stay the same for 7 frames in a row before the scene changes,
    so brief misreads while you move your fingers don't flicker.
-4. **Camera control**: palm centre → orbit angles; palm size (wrist to middle knuckle) → zoom, with
-   exponential smoothing so motion feels steady.
-5. **Rendering** (`js/scenes.js`): Three.js with an Unreal Bloom pass. All planet textures are made
+4. **Swipe detection**: the palm's horizontal position is kept for the last ~0.35 s; if it crossed
+   more than 20% of the frame in that time it is a swipe (slow movement only orbits the camera).
+   A short cool-down stops one swipe from counting twice.
+5. **Two-hand zoom**: when two hands are visible, the distance between the palms sets the zoom,
+   relative to where they started, and finger counting pauses so zooming never changes the scene.
+6. **Camera control**: palm centre → orbit angles, with exponential smoothing so motion feels steady.
+7. **Rendering** (`js/scenes.js`): Three.js with an Unreal Bloom pass. All planet textures are made
    in code from 3D fractal noise sampled on the sphere (no image files, no seams). The black hole's
    disk follows Kepler's law, so inner gas orbits faster.
 
@@ -61,7 +74,7 @@ Webcam ─► MediaPipe Hand Landmarker ─► 21 hand points ─► finger coun
 index.html       page, UI, and CDN import map
 style.css        HUD styling
 js/main.js       renderer, game loop, transitions, camera, webcam wiring
-js/gestures.js   MediaPipe setup, finger counting, stabilizer, landmark drawing
+js/gestures.js   MediaPipe setup, finger counting, stabilizer, swipe detector, landmark drawing
 js/scenes.js     the six 3D scenes and procedural textures
 ```
 
@@ -73,7 +86,8 @@ JavaScript (ES modules) · MediaPipe Tasks Vision · Three.js · WebGL · GLSL s
 
 > **Hand Galaxy: gesture-controlled 3D universe** (JavaScript, MediaPipe, Three.js, WebGL)
 > - Built a real-time computer vision app that recognises hand gestures from a webcam with MediaPipe's
->   21-point hand landmark model and uses them to move between six interactive 3D space scenes.
+>   21-point hand landmark model: finger counting, swipes and two-hand pinch-to-zoom, used to explore
+>   six 3D space scenes and 13 planets and exoplanets.
 > - Designed a rotation-tolerant finger-counting method using landmark distances, with a
 >   7-frame temporal filter that removes flicker between gestures.
 > - Rendered 150k+ particles at interactive frame rates with Three.js, procedural noise textures,
@@ -81,7 +95,6 @@ JavaScript (ES modules) · MediaPipe Tasks Vision · Three.js · WebGL · GLSL s
 
 ## Ideas to extend it
 
-- Two hands: pinch with the second hand to grab and spin a planet.
-- Swipe gesture to go to the next planet in the solar system.
+- Grab gesture to spin a planet by hand.
 - Use MediaPipe's Gesture Recognizer model, or train your own classifier on the landmarks.
 - Add a Python + OpenCV version that sends gestures to the page over WebSockets.
