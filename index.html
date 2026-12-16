@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hand Galaxy: Gesture-Controlled Universe</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+        "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+
+  <!-- Start screen -->
+  <section id="start-screen">
+    <div class="start-card">
+      <p class="eyebrow">Computer vision × 3D</p>
+      <h1>Hand Galaxy</h1>
+      <p class="lead">
+        Hold up fingers in front of your webcam to travel through the universe.
+        Move your hand to orbit, and bring it closer to zoom in.
+      </p>
+      <div class="buttons">
+        <button id="btn-camera" disabled>Generating planets…</button>
+        <button id="btn-nocam" class="ghost" disabled>Use keyboard instead</button>
+      </div>
+      <p class="fine">The video stays on your device; hand tracking runs in your browser.</p>
+    </div>
+  </section>
+
+  <!-- HUD -->
+  <section id="hud" hidden>
+    <div id="title-card">
+      <p class="eyebrow" id="scene-gesture"></p>
+      <h2 id="scene-title"></h2>
+      <p id="scene-sub"></p>
+      <ul id="scene-facts"></ul>
+    </div>
+
+    <div id="cam-panel" hidden>
+      <video id="webcam" autoplay playsinline muted></video>
+      <canvas id="overlay"></canvas>
+      <div id="gesture-readout">Show your hand</div>
+    </div>
+
+    <ol id="legend">
+      <li data-scene="0"><b>✊</b><span>Fist</span><em>Black hole</em></li>
+      <li data-scene="1"><b>☝️</b><span>1 finger</span><em>Solar system</em></li>
+      <li data-scene="2"><b>✌️</b><span>2 fingers</span><em>Earth &amp; Moon</em></li>
+      <li data-scene="3"><b>3</b><span>3 fingers</span><em>Saturn</em></li>
+      <li data-scene="4"><b>4</b><span>4 fingers</span><em>Nebula</em></li>
+      <li data-scene="5"><b>🖐️</b><span>Open palm</span><em>Spiral galaxy</em></li>
+    </ol>
+
+    <p id="status"></p>
+  </section>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
